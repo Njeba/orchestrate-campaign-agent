@@ -1,255 +1,364 @@
-# Campaign budget-allocation agent (HackerRank Orchestrate, December 2026)
+# Campaign Budget Agent — HackerRank Orchestrate (December 2026)
 
-For each request, the agent decides how much of the client's remaining budget to put on which ad in which eligible
-scope. It reports the decision metrics, the completed comparisons it relied on, any creative recommendations
-and proposed test, and the evidence behind every claim. The output is one CSV row per request, in the published
-output contract.
+**Ranked #325 out of 4,448 developers · Top 7.3% · First hackathon · Built in 24 hours**
 
-Design in one line: **an OpenAI tool-calling orchestrator (gpt-6-luna) on top of a deterministic core.** The model
-reads the request, gathers evidence through tools and writes the reasoning. Every dollar amount comes from the
-deterministic allocator. A deterministic verifier checks each plan before it can become a row.
+![Campaign Budget Agent Architecture](docs/architecture.png)
 
-## Package layout and setup
+An AI agent that recommends how a marketing agency should distribute each client's advertising budget across campaigns while respecting budget limits, spending caps, and performance constraints.
 
-`code.zip` mirrors the checkout. Extract it into an empty folder, called `<root>` below, and run every command from
-there.
+Built for the HackerRank Orchestrate 2026 hackathon and evaluated against 500 campaign requests.
+
+**Core principle: the AI reasons, deterministic code does the maths, and an independent verifier checks the result.**
+
+- **LLM reasoning:** A tool-calling model examines campaign briefs, performance reports, A/B tests, and available creative evidence.
+- **Evidence-based decisions:** The agent retrieves case-specific evidence and records the information used to support its decisions.
+- **Deterministic allocation:** A dedicated allocator calculates budget amounts. The model cannot directly change the allocated amounts.
+- **Constraint verification:** An independent verifier checks budget totals, spending limits, secondary constraints, and evidence requirements.
+- **Controlled recovery:** Invalid plans receive one retry before the system uses a deterministic fallback or abstains.
+
+### Results
+
+| Metric | Result |
+|---|---:|
+| Competition ranking | #325 / 4,448 |
+| Verified AI plans | 499 / 500 |
+| Request-text constraint violations | 0 (no-LLM baseline: 9) |
+| My evaluator | 500 / 500 cases pass |
+| Mean quality score (my evaluator) | 99.66 (no-LLM baseline: 91.87) |
+| Dataset-independent tests | 167 (145 pass, 22 skip) |
+
+*The full test suite requires the HackerRank dataset and a `runs/` directory. See [Testing](#6-testing).*
+
+**Built by Junior Njeba — First Class BEng (Hons) Electronics and Robotics, Anglia Ruskin University.**
+
+Claude Code was used as an implementation assistant. I directed the architecture, design decisions, approval gates, and validation strategy. See [`code/DECISIONS.md`](code/DECISIONS.md) for documented engineering decisions.
+
+---
+
+## 1. Project overview
+
+Campaign budget allocation involves more than distributing money between advertising campaigns. Decisions must account for client requirements, campaign performance, spending limits, creative suitability, and evidence supporting each recommendation.
+
+This project explores how an AI agent can handle the reasoning and evidence-gathering process while keeping financial calculations and critical constraints under deterministic programmatic control.
+
+The system combines:
+
+- LLM-based reasoning and tool calling.
+- Structured campaign data retrieval.
+- Evidence tracking and provenance.
+- Request constraint extraction.
+- Deterministic budget allocation.
+- Independent plan verification.
+- Retry, fallback, and abstention mechanisms.
+- Independent evaluation.
+
+The objective is to use AI where flexible reasoning is useful without allowing probabilistic model output to control critical financial calculations.
+
+## 2. System architecture
+
+The application follows this execution flow:
+
+1. **Request ingestion:** Loads campaign requests and establishes the applicable cutoff.
+2. **Orchestration:** The LLM decides which tools and evidence are needed for the current case.
+3. **Evidence retrieval:** Case-bound tools retrieve campaign briefs, performance reports, A/B tests, and creative evidence.
+4. **Evidence ledger:** Retrieved information is recorded so that decisions can be checked against their supporting evidence.
+5. **Constraint extraction:** The model records request-specific rules through `set_constraints`; each must quote the request and may only tighten the plan. Known phrasings (shared caps, "at most one", stated amounts) are also parsed deterministically, so they're enforced even if the model misses them.
+6. **Deterministic allocation:** The allocator calculates the budget distribution using the applicable allocation mode.
+7. **Plan submission:** The proposed allocation is passed to the submission tool.
+8. **Verification:** The verifier independently checks the proposed plan.
+9. **Recovery:** Invalid plans receive one retry, followed by deterministic fallback or abstention when necessary.
+10. **Output and evaluation:** Results are recorded and independently evaluated.
+
+### Architectural separation
+
+| Component | Responsibility |
+|---|---|
+| Orchestrator | LLM reasoning and tool selection |
+| Tools | Case-specific evidence retrieval |
+| Evidence ledger | Records retrieved evidence |
+| Constraint extraction | Converts request-specific requirements into structured constraints |
+| Allocator | Calculates deterministic budget amounts |
+| Verifier | Checks financial and evidence constraints |
+| Fallback | Produces a deterministic alternative |
+| Evaluator | Independently assesses completed outputs |
+
+The separation between reasoning, allocation, and verification is a central design decision.
+
+## 3. Key engineering features
+
+### LLM orchestration and tool calling
+
+The orchestrator uses a tool-calling model to determine what information is needed before making a recommendation.
+
+The implementation includes:
+
+- 12 available tools, including `submit_plan`.
+- A maximum of 12 orchestration turns.
+- Four workers by default.
+- A 1,500-token output cap.
+- Case-bound evidence retrieval.
+- A controlled submission process.
+
+### Deterministic budget allocation
+
+The LLM does not determine the final dollar amounts.
+
+Instead, the allocator handles the mathematical allocation and supports the implemented allocation modes, including greedy and exclusive allocation.
+
+This separation makes the financial calculations reproducible and easier to test.
+
+### Constraint verification
+
+The verifier checks the submitted plan against the applicable requirements, including:
+
+- Budget reconciliation.
+- Spending limits.
+- Secondary constraints.
+- Evidence requirements.
+- Allocation validity.
+
+An invalid submission receives one retry. If verification still fails, the system can use its deterministic fallback or abstain.
+
+### Evidence and provenance
+
+The evidence ledger records retrieved information used during the reasoning process.
+
+This helps distinguish between information actually retrieved by the agent and unsupported claims made in its final recommendation.
+
+### Creative analysis
+
+The system supports creative evidence retrieval, including image descriptions and video-frame analysis when precomputed descriptions are available.
+
+The cache is optional. Without it, the agent can still execute and verify plans, but creative recommendations have less visual evidence available.
+
+## 4. Evaluation
+
+*Measured with the project's own deterministic evaluator, not the official competition grading.*
+
+The project was evaluated against 500 campaign requests.
+
+The evaluation process independently checks completed outputs rather than relying solely on the LLM's own assessment.
+
+The implementation includes evaluation of:
+
+- Budget allocation correctness.
+- Constraint compliance.
+- Per-arm campaign performance.
+- Evidence and output quality.
+- Comparison outcomes.
+
+### Final evaluation results
+
+**Final run:** 500/500 cases pass the evaluator; mean quality score 99.66 vs 91.87 for the no-LLM baseline; 0 request-text constraint violations (the baseline had 9); all 37 official samples match on allocations and metrics.
+
+A full 500-case run costs approximately USD 0.50 (USD 1.26 for the whole project).
+
+### A/B test comparisons
+
+Only comparisons completed and reported by the applicable cutoff are considered.
+
+The winning arm is recomputed deterministically using pooled delivery data. The implementation calculates cost per outcome and secondary-metric rates per arm, then selects the winning arm from those meeting the applicable secondary limit.
+
+**The system does not perform statistical significance testing.**
+
+See the evaluation reports under `code/evaluation/` for the recorded results and methodology.
+
+## 5. Reproducibility and setup
+
+### Requirements
+
+- Python 3.11 or later.
+- Git.
+- The public HackerRank Orchestrate dataset for the full evaluation and test suite.
+- OpenAI package and valid API credentials for paid LLM execution.
+
+The deterministic `--no-llm` execution mode does not require an API key.
+
+### Clone the repository
+
+```bash
+git clone https://github.com/Njeba/orchestrate-campaign-agent.git
+cd orchestrate-campaign-agent
+```
+
+### Install dependencies
+
+```bash
+pip install -r code/requirements.txt
+```
+
+### Obtain the dataset
+
+The competition dataset is not included in this repository.
+
+Obtain it from the public HackerRank starter repository:
+
+[HackerRank Orchestrate December 2026 starter repository](https://github.com/interviewstreet/hackerrank-orchestrate-december26)
+
+Copy the `dataset/` directory into the root of this repository, so the layout becomes:
 
 ```text
-<root>/
-├── README.md                    copy of code/README.md
-├── code/                        the solution: main.py, agent/, evaluation/, tests/, requirements.txt
-│   └── evaluation/              evaluator code plus evaluation.md, usage_report.md, results.json for the final run
-├── cache/                       precomputed media, played-frame and label descriptions read at run time
-├── runs/f-luna-scored/          the submitted run: traces/ (500 agent traces), manifest.json, run_log.jsonl, usage.jsonl
-├── provenance/                  frozen file hashes, the two pre-correction evaluator files, verify_frozen_hash.py
-└── dataset/                     NOT shipped: add the supplied kickoff dataset here
+orchestrate-campaign-agent/
+├── code/
+├── dataset/
+├── README.md
+└── .gitignore
 ```
 
-1. Use Python 3.11 or later. The deterministic core, the evaluator and the tests use only the standard library.
-2. Install the model client: `pip install -r code/requirements.txt` (pins `openai==3.68.0`).
-3. Provide the supplied kickoff dataset in one of two ways. The code never writes to it.
-   - Copy the folder to `<root>/dataset/`, so that `<root>/dataset/marketing_requests.csv` exists.
-   - Or leave it elsewhere and set `CAMPAIGN_DATASET_DIR` to its full path, for example
-     `$env:CAMPAIGN_DATASET_DIR = "D:\kickoff\dataset"` in PowerShell.
-4. Keep `cache/` beside `code/`. It was made once by `python -m agent.precompute`; a run reads it and never
-   re-describes media. These three files are required:
-   - `creative_descriptions.json`
-   - `segment_frames.json`
-   - `label_classification.json`
+Some tests and modules expect the dataset at this root location. Setting `CAMPAIGN_DATASET_DIR` does not currently override every hard-coded dataset reference.
 
-Paths are resolved from the location of `code/`: the repository root is the folder that contains `code/`. Nothing
-points outside the extracted folder except `CAMPAIGN_DATASET_DIR`, if you set it.
-
-### Environment variables
-
-| Variable | Needed for | Meaning |
-|---|---|---|
-| `OPENAI_API_KEY` | Paid runs only, not tests or `--no-llm` | API key. Read only through `os.environ`; never logged, written or printed. |
-| `CAMPAIGN_DATASET_DIR` | Optional | Dataset folder; defaults to `<root>/dataset`. |
-| `CAMPAIGN_HARD_STOP_USD` | Optional | Lowers the cumulative spend stop below USD 13.50; it can never raise it. |
-| `AGENT_LOG_LEVEL` | Optional | Logging level; default `INFO`. |
-| `PRECOMPUTE_MODEL` | Precompute only | Model used to rebuild `cache/`; default `gpt-6-luna`. |
-
-### Model and tool configuration
-
-- **Model and API.** gpt-6-luna on OpenAI Chat Completions with function tools.
-- **Call settings.**
-  - `reasoning_effort` is `"none"`: gpt-6-luna refuses function tools with any other value.
-  - Parallel tool calls are on.
-  - Each call may return up to 1,500 output tokens.
-  - A prompt cache key is set for each model.
-- **Per case.** One orchestrator runs for at most 12 turns, and `submit_plan` is forced on the last turn.
-- **Tools.** 12 case-bound tools: `get_request`, `get_brief`, `get_scopes`, `query_performance`, `get_ab_tests`,
-  `get_video_segments`, `inspect_creative`, `calculate`, `set_constraints`, `run_allocator`, `estimate_test_cost`
-  and `submit_plan`.
-- **Concurrency.** 4 cases run in parallel.
-- **Spend tracking.** Every call is reserved and settled in `runs/spend_ledger.jsonl` against the hard stop.
-
-## Reproduce output.csv (one command)
-
-Run from `<root>`, with `OPENAI_API_KEY` set. This is a paid run, about USD 0.50 and 20 minutes.
+### Run the deterministic sample demonstration
 
 ```bash
-python code/main.py --model gpt-6-luna --requests scored --workers 4 --run-id repro
+python code/main.py --no-llm --requests samples --run-id demo
 ```
 
-**Where the outputs go:**
-- `<root>/output.csv` is written only when every one of the 500 scored requests has a verified row. With
-  `--output PATH` it is written to PATH instead.
-- `<root>/runs/repro/` gets:
-  - `rows/`, one verified row per case;
-  - `traces/`, one per case, with every model turn, tool call and result, and the verifier's verdicts;
-  - `usage.jsonl`, one line per model call with tokens and cost;
-  - `run_log.jsonl`, the status per case;
-  - `manifest.json`, with the model, settings, hard stop and code hash.
-- An interrupted run continues with `--resume --run-id repro`. Resuming is refused if the code changed.
-- Add `--no-llm` for a free run of deterministic plans only (the baseline). Add `--cases case_303 case_513` or
-  `--limit N` to run fewer cases.
-- To evaluate a run (free): `python code/evaluation/main.py --run-dir runs/repro --requests scored --out-dir runs/repro/evaluation`.
+This mode does not make paid LLM calls.
 
-**How the submitted file was produced.**
-- The submitted CSV came from run `f-luna-scored`: gpt-6-luna, 4 workers, started 2026-12-12T22:59:42Z.
-- The run used the same command with `--run-id f-luna-scored --output runs/f-luna-scored/output.csv`, so the run
-  kept its own copy.
-- The root `output.csv` is a byte-identical copy of that file, made without editing:
-
-```powershell
-Copy-Item runs\f-luna-scored\output.csv output.csv
-(Get-FileHash runs\f-luna-scored\output.csv -Algorithm SHA256).Hash
-(Get-FileHash output.csv -Algorithm SHA256).Hash     # must print the same hash
-```
-
-Both hashes are `FFC41ABBA8502EC57EB9EFAF380A904D64BB6577C4ED8E2682DA67B4C94129F3` (500 records, header plus one
-line each). On macOS or Linux, `cp` the file and compare with `sha256sum`.
-
-**Frozen code.** The run's manifest records `code_exec_sha256
-871ce3ad47f52f5c62496386534dbb28a699f9c0147081ea84be09a4c84894ed`, a hash of every file under `code/` except
-`*.md`.
-- Afterwards, only evaluator and test files changed: the media-path fix, the historical-result option and the
-  blind judge. The agent code is untouched.
-- `python provenance/verify_frozen_hash.py` checks that every shipped agent file matches its frozen hash. It then
-  rebuilds `871ce3ad…` by putting back the recorded hashes of the changed evaluator files.
-
-To run the tests: `python -m unittest discover -s code/tests -t code` (242 tests, no network).
-
-## How a request is answered
-
-1. **Cutoff and eligibility.** A tool returns only records reported on or before `as_of`, and the latest visible
-   report wins. Only eligible scopes in the request's markets, audiences and channels can be funded. Current ad
-   limits, scope caps and indivisible blocks are respected.
-2. **Evidence gathering.** The model calls case-bound tools: `get_request`, `get_brief`, `get_scopes`,
-   `query_performance`, `get_ab_tests`, `get_video_segments`, `inspect_creative` and `calculate`. A tool can only
-   read the case it was opened for.
-3. **Constraints.** `set_constraints` records request-specific rules that can only tighten the plan, such as a
-   shared cap, at most one option, or a stated amount. Each rule must quote the request. Constraints the request
-   text implies are also seeded deterministically.
-4. **Allocation.** `run_allocator` computes the amounts:
-   - an ad is fundable when its primary metric is confirmed and its secondary limit is met;
-   - greedy mode ranks fundable options by efficiency and fills them up to the budget, scope room and ad room;
-   - exclusive mode books the single best full block.
-
-   The model cannot change the amounts it returns (the allocation lock).
-5. **Proposed test.** `estimate_test_cost` prices the test from the request's own terms (both arms plus fees). It
-   compares the cost with the budget left after the rollout, and the timing with any result deadline the request
-   states. A priced test must use the estimate's figures, and no deadline is invented.
-6. **Submission and verification.** `submit_plan` goes to the verifier. The verifier checks:
-   - the evidence ids exist, belong to the case and are visible at the cutoff;
-   - each funded line cites its own records;
-   - the metrics are recomputed and match;
-   - analyzed comparisons were actually retrieved;
-   - every creative claim rests on an inspected creative, a segment report or a comparison of that ad;
-   - a test design has at least two arms, what is held fixed and a decision rule;
-   - the cost fields of a priced test match the estimate.
-
-   A rejected plan gets one retry with the errors as feedback. After a second rejection the case falls back to a
-   deterministic plan. A case with no plan at all would get a contract-valid abstain row; there were none in the
-   final run.
-
-**How comparison results are used.** Only comparisons completed and reported by the cutoff count, with pooled
-deliveries per arm. The verifier accepts an analyzed comparison only if the agent retrieved it. Its winner,
-uplift and significance are recomputed deterministically. A comparison counts as evidence for a creative
-recommendation only for the ads in its arms.
-
-**Untrusted data.** Request text, briefs, limit notes and media descriptions are data, never instructions.
-`agent/injection_scan.py` scanned all 500 cases: 67,061 strings, with no instruction-like content. A request
-refused by the provider's safety system is never retried. That case gets the deterministic plan. There were none
-in the final run.
-
-## How the evaluator reviews decisions (`code/evaluation/`)
-
-The evaluator is deterministic and uses no model. It gives each case one verdict, PASS or FAIL, with reasons in
-three groups:
-
-- **Evidence:** references exist, belong to the case and respect the cutoff.
-- **Reasoning:** metrics recomputed to the cent, comparisons retrieved, creative claims supported, test cost and
-  timing.
-- **Decision:** contract fields, eligibility, limits and budget; the allocation is recomputed independently.
-
-Request-text constraints are checked separately. A completeness and quality score from 0 to 100 uses frozen
-weights (version 2026-12-12.1). Each case is compared with the no-LLM baseline, and the 37 worked samples are
-matched field by field.
-
-Reports for the submitted run are in `code/evaluation/`:
-- `evaluation.md`: one verdict per case, with reasons and the relevant steps;
-- `usage_report.md`: model calls, tokens and cost;
-- `results.json`.
-
-They were generated with the corrected evaluator:
+### Validate sample outputs
 
 ```bash
-python code/evaluation/main.py --run-dir runs/f-luna-scored --requests scored --sample-run runs/f-luna-samples --baseline code/evaluation/baseline --out-dir code/evaluation --prior-results runs/f-luna-scored/evaluation/results.json --prior-label "original evaluator, frozen with the agent code"
+python code/validate_samples.py
 ```
 
-This command needs the samples run and the original evaluation, which stay in the development checkout and are
-not shipped.
+The audited sample run validated 37 of 37 sample rows for allocations, unallocated amounts, and metrics.
 
-## Results of the submitted run
+### Run the application with an LLM
 
-| | Value |
-|---|---|
-| Plans | 499 verified model plans (449 first try, 50 after one retry), 1 deterministic fallback (case_425), 0 abstentions, 0 safety refusals |
-| Compliance | **500 / 500 PASS** (corrected evaluator). Historical: 498 / 500 with the original evaluator, see below. |
-| Mean quality | **99.66** (no-LLM baseline 91.87); 491 cases at 100; 167 better than the baseline, 333 the same, 0 worse. Historical: 99.42 with the original evaluator. |
-| Request-text constraint violations | 0 |
-| 37 worked samples (separate run) | 37 PASS; allocations, unallocated budget and 270/270 decision metrics match |
-| Usage | 2,697 model calls, 13.45M input tokens (88% cached), 435k output tokens, 5,818 tool calls, about 20 min |
-| Cost | USD 0.499633 for the scored run (samples run USD 0.040443). Total settled spend for the whole project: USD 1.259795 of the USD 13.50 hard stop. |
+Paid execution requires the appropriate API package and credentials.
 
-**Evaluator correction.** After the run, an evaluator bug was found and fixed:
-- It read an ad's image list split on ";", but the data separates images with newlines.
-- That falsely failed case_303 and case_513. The historical result with the frozen evaluator is 498/500 PASS,
-  mean quality 99.42. Both cases are PASS at 100 after the fix.
-- Only evaluator files changed. The agent code and every output row are byte-identical.
-- Both evaluations are kept. The details are in `DECISIONS.md`.
+Set `OPENAI_API_KEY` first.
 
-**Semantic judge (exploratory, inconclusive, closed).** A blind gpt-6-luna judge (`code/evaluation/blind_judge.py`)
-scored 77 items from 20 fixed cases of the no-LLM baseline and the final agent.
-- Both attempts used the same inputs; only the output-token limit differed (300, then 800). Together they cost
-  USD 0.047979.
-- Valid verdicts: 25 of 77 in attempt 1, then 32 of 77.
-  - Attempt 1: 39 answers were cut off at the output limit.
-  - Attempt 2: 42 answers cited evidence as annotated text rather than bare ids, which the unchanged rule rejects.
-  - Attempt 2 also had one request refused by the provider's safety system; it was not retried.
-- Only one case and item kind had a valid verdict for both runs in each attempt. That is too few to compare the
-  runs, so the experiment was closed without a third attempt.
-- Limitation: gpt-6-luna judged gpt-6-luna's output. Blinding removes run labels, which reduces run-identification
-  bias, but it cannot remove same-model evaluation bias.
-- These results are separate from the deterministic verdicts and quality scores above.
+A cumulative hard stop of **USD 13.50** is enforced across all runs. `CAMPAIGN_HARD_STOP_USD` can only lower this limit.
 
-## Costs, nondeterminism and reproducibility
+**Important:** If the `openai` package or API key is missing, the current implementation retries and then falls back to deterministic plans rather than stopping immediately.
 
-- **Price.** gpt-6-luna costs USD 0.10 / 0.01 / 0.50 per 1M input / cached / output tokens. A full scored run costs
-  about USD 0.50; a hard stop of USD 13.50 across all runs is enforced in `runs/spend_ledger.jsonl`.
-- **Nondeterminism.** The model is sampled, so tool order, wording, retries and the occasional fallback can change
-  between runs.
-- **What does not drift.** Amounts, metrics and verdict checks are deterministic. Every row is verified before it
-  is written, so a rerun stays contract-valid even when wording changes.
-- **Deterministic rerun.** `--no-llm` reproduces the deterministic plans exactly.
-- **Provenance.** Each run records the code hash, the git commit and the model in `manifest.json`.
+For example:
 
-## Layout
+```bash
+python code/main.py --model gpt-6-luna --requests samples --cases case_01 case_02
+```
 
-| Path | Role |
-|---|---|
-| `main.py` | Entry point: runs requests, writes rows, traces, the manifest and the CSV |
-| `agent/orchestrator.py`, `agent/prompts.py`, `agent/tools.py` | Tool-calling loop, system prompt and tool schemas, case-bound tools |
-| `agent/allocator.py`, `metrics.py`, `comparisons.py`, `rules.py`, `data.py` | Deterministic core |
-| `agent/verifier.py`, `constraints.py`, `request_constraints.py`, `fallback.py` | Verification, constraints, fallback and abstain rows |
-| `agent/llm.py`, `ledger.py`, `runner.py`, `provenance.py` | Model client, spend ledger and hard stop, parallel runner, code hash |
-| `agent/precompute.py`, `segment_frames.py` | One-off media and label precompute (writes `cache/`) |
-| `evaluation/` | Deterministic evaluator, quality score, usage report, optional blind judge |
-| `tests/` | Unit and regression tests |
-| `DECISIONS.md` | Decision record for every stage and run |
+Review the CLI help before running paid operations:
 
-## Calculation rules
+```bash
+python code/main.py --help
+```
 
-- **Evidence.** Only reports with `reported_on <= as_of` count, and the latest visible report wins. A null count
-  or numerator with `settles_on` means the report is pending. Proxy reports never count as qualifying outcomes:
-  operational dashboard exports, placeholders, peer exercises and incomplete days.
-- **Eligibility.** The scope must have `eligible = 1` and a cap that is not 0. A null cap means no scope-level cap.
-- **Ad limits.** The latest limit that is effective and reported by `as_of` applies. Provisional, superseded,
-  next-window and next-cycle limits are ignored. Indivisible blocks are funded in full or not at all.
-- **Fundable.** The primary metric is confirmed and the confirmed secondary metric is within its limit. For
-  `net_value`, the contribution must also be positive.
-- **Tests.** Cost = per-arm price × arms + one-time fees, compared with the budget left after the rollout. Timing =
-  start date + full delivery days + review days, compared with a result deadline stated in the request.
+## 6. Testing
+
+The project includes a 242-test suite covering allocation, verification, orchestration, tools, evaluation, and supporting functionality.
+
+### Run dataset-independent tests
+
+From the `code/` directory:
+
+```bash
+python -m unittest tests.test_allocator tests.test_blind_judge tests.test_evaluator tests.test_evaluator_quality tests.test_llm_runner tests.test_precompute tests.test_rules tests.test_samples tests.test_tool_params tests.test_tools tests.test_turns tests.test_usage_precision tests.test_verifier
+```
+
+**Audited result:** 167 tests ran: 145 passed, 22 skipped, 0 errors.
+
+### Run the full test suite
+
+The full suite requires the HackerRank dataset in the repository root and a `runs/` directory.
+
+Create the directory:
+
+```bash
+mkdir runs
+```
+
+Then run from the repository root:
+
+```bash
+python -m unittest discover -s code/tests -t code
+```
+
+The full test suite contains 242 tests. Some tests are skipped because they depend on run outputs or other execution artifacts not included in the public repository.
+
+## 7. Repository structure
+
+```text
+orchestrate-campaign-agent/
+│
+├── README.md
+├── .gitignore
+├── docs/
+│   └── architecture.png
+│
+└── code/
+    ├── main.py
+    ├── requirements.txt
+    ├── validate_samples.py
+    ├── DECISIONS.md
+    ├── PLAN_orchestrator.md
+    │
+    ├── agent/
+    │   ├── orchestrator.py
+    │   ├── tools.py
+    │   ├── allocator.py
+    │   ├── verifier.py
+    │   ├── fallback.py
+    │   ├── ledger.py
+    │   ├── request_constraints.py
+    │   └── ...
+    │
+    ├── evaluation/
+    │   ├── evaluation.md
+    │   ├── baseline/
+    │   └── ...
+    │
+    └── tests/
+        └── ...
+```
+
+The public repository includes the agent source code, tests, evaluation materials, and documentation.
+
+The following are not included:
+
+- The HackerRank dataset.
+- Precomputed `cache/` files.
+- Run traces and generated logs.
+- Generated `output.csv` files.
+- Temporary archives and submission artifacts.
+
+The evaluation reports are retained as supporting evidence of the work performed.
+
+## 8. Limitations
+
+The project has several deliberate and current limitations:
+
+- Statistical significance testing is not implemented for A/B comparisons.
+- The deterministic safety net covers only known request phrasings; other wordings rely on the model extracting them.
+- Creative reasoning is less comprehensive when optional image and video caches are unavailable.
+- The deterministic quality evaluator cannot fully assess the quality of written explanations.
+- Some tests require the original dataset or run artifacts to execute.
+
+These limitations are important when interpreting the evaluation results and considering future improvements.
+
+## 9. Future improvements
+
+Potential areas for further engineering include:
+
+- More comprehensive natural-language constraint extraction.
+- Better handling of missing or incomplete creative evidence.
+- Expanded statistical analysis for campaign comparisons.
+- Improved test isolation from external datasets.
+- Earlier validation of paid-run credentials and dependencies.
+- More detailed observability and execution monitoring.
+
+## 10. Engineering decisions
+
+Key design decisions and their rationale are documented in:
+
+[`code/DECISIONS.md`](code/DECISIONS.md)
+
+The project demonstrates an approach to building AI agents in which probabilistic reasoning is separated from deterministic financial operations, with independent verification used to maintain control over the final output.
+
+---
+
+**Author:** Junior Njeba  
+**Qualification:** First Class BEng (Hons) Electronics and Robotics  
+**GitHub:** [github.com/Njeba](https://github.com/Njeba)  
+**Project:** [orchestrate-campaign-agent](https://github.com/Njeba/orchestrate-campaign-agent)
