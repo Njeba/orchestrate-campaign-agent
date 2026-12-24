@@ -1,0 +1,12 @@
+{
+ "purpose": "Step D1 pilot (gpt-6-luna), chosen 2026-12-12 before any agent output existed",
+ "samples": ["case_01", "case_636"],
+ "scored": ["case_82", "case_192", "case_46"],
+ "why": {
+  "case_01": "official sample; completed A/B (ab-test_01, video vs text) + pending Seattle result + unpriced opening-shot test with timestamp + video segments; baseline quality 60",
+  "case_636": "official sample; priced experiment ($25/arm) after booking up to the rollout cap, room above the test minimum; baseline quality 80",
+  "case_82": "scored; shared cap across ad_135+ad_136 stated only in the request ($110, superseding $133); baseline allocates $125 and breaks it; test later; baseline quality 60; template covers ~22 scored cases",
+  "case_192": "scored; creative slot requirement in the latest signed handoff (side-on view of the clip while moving) needs inspect_creative/vision; completed trial ab-test_192; follow-up test; video segments; baseline quality 60",
+  "case_46": "scored; named reference delivery (delivery_1963, another client's extract) must be judged as a benchmark, not funded; baseline quality 95; template covers ~45 scored cases"
+ }
+}

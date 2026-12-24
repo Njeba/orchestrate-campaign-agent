@@ -1,0 +1,64 @@
+{
+ "seed": 20261212,
+ "strata": {
+  "test_justified": [
+   "case_113",
+   "case_143",
+   "case_228",
+   "case_233",
+   "case_236",
+   "case_394",
+   "case_490",
+   "case_536"
+  ],
+  "conditional_comparison": [
+   "case_205",
+   "case_600",
+   "case_618",
+   "case_628"
+  ],
+  "analyzed_comparison": [
+   "case_77",
+   "case_89",
+   "case_302",
+   "case_531"
+  ],
+  "allocation_only": [
+   "case_274",
+   "case_400",
+   "case_487",
+   "case_516"
+  ]
+ },
+ "case_ids": [
+  "case_113",
+  "case_143",
+  "case_228",
+  "case_233",
+  "case_236",
+  "case_394",
+  "case_490",
+  "case_536",
+  "case_205",
+  "case_600",
+  "case_618",
+  "case_628",
+  "case_77",
+  "case_89",
+  "case_302",
+  "case_531",
+  "case_274",
+  "case_400",
+  "case_487",
+  "case_516"
+ ],
+ "pool_sizes": {
+  "allocation_only": 328,
+  "analyzed_comparison": 62,
+  "test_justified": 98,
+  "conditional_comparison": 12
+ },
+ "source": "code/evaluation/baseline/results.json (run stepb-nollm-scored2)",
+ "created": "2026-12-12, before any agent (model) output existed",
+ "purpose": "Step D semantic judge sample (not run)"
+}

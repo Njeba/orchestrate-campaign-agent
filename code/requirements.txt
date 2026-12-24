@@ -1,0 +1,3 @@
+# Pinned for reproducibility. The deterministic core uses only the Python standard library (3.11+).
+# openai: API client used only by agent/llm.py (model calls); not needed for tests or --no-llm runs.
+openai==3.68.0
